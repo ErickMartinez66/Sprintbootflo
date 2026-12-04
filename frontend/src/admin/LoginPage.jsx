@@ -1,23 +1,36 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Flower } from 'lucide-react';
-import { guardarToken, estaAutenticado } from '../auth.js';
-import { loginAdmin } from '../api.js';
+import { cerrarSesion, esAdmin, iniciarSesion, obtenerSesion } from '../auth.js';
 import useAosRefreshOnMount from '../hooks/useAosRefreshOnMount.js';
 import './admin.css';
 
 function LoginPage() {
   useAosRefreshOnMount();
   const navigate = useNavigate();
-  const [usuario, setUsuario] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(false);
 
   useEffect(() => {
-    if (estaAutenticado()) {
-      navigate('/admin/arreglos', { replace: true });
-    }
+    let activo = true;
+    (async () => {
+      try {
+        const sesion = await obtenerSesion();
+        if (!activo) return;
+        if (sesion && esAdmin(sesion)) {
+          navigate('/admin/arreglos', { replace: true });
+        } else if (sesion) {
+          await cerrarSesion();
+        }
+      } catch (err) {
+        if (activo) setError(err.message);
+      }
+    })();
+    return () => {
+      activo = false;
+    };
   }, [navigate]);
 
   const enviar = async (e) => {
@@ -26,15 +39,17 @@ function LoginPage() {
     setCargando(true);
 
     try {
-      const respuesta = await loginAdmin(usuario.trim(), password);
-      if (respuesta?.token) {
-        guardarToken(respuesta.token);
+      const respuesta = await iniciarSesion(email.trim(), password);
+      if (respuesta?.session && esAdmin(respuesta.session)) {
         navigate('/admin/arreglos', { replace: true });
         return;
       }
-      setError('No se pudo iniciar sesión.');
+      if (respuesta?.session) {
+        await cerrarSesion();
+      }
+      setError('Este usuario no tiene permisos de administrador.');
     } catch (err) {
-      setError(err.message || 'Usuario o contraseña incorrectos.');
+      setError(err.message || 'Correo electrónico o contraseña incorrectos.');
     } finally {
       setCargando(false);
     }
@@ -55,14 +70,14 @@ function LoginPage() {
 
         <form className="admin-login-form" onSubmit={enviar}>
           <div className="campo">
-            <label htmlFor="usuario">Usuario</label>
+            <label htmlFor="email">Correo electrónico</label>
             <input
-              id="usuario"
-              name="usuario"
-              type="text"
-              autoComplete="username"
-              value={usuario}
-              onChange={(e) => setUsuario(e.target.value)}
+              id="email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
               required
             />
           </div>

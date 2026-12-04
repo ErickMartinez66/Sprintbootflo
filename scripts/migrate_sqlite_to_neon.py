@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Migra la base SQLite local a PostgreSQL (Neon).
+"""Migra la base SQLite local a PostgreSQL/Supabase.
 
 Uso:
     python scripts/migrate_sqlite_to_neon.py --replace
@@ -7,7 +7,7 @@ Uso:
 
 Variables de entorno:
     SOURCE_SQLITE   Ruta al archivo SQLite (default: data/floreria.db)
-    DATABASE_URL    URL de conexion PostgreSQL/Neon
+    DATABASE_URL    URL de conexion PostgreSQL/Supabase
 """
 
 from __future__ import annotations
@@ -133,8 +133,8 @@ def validate_destination(destination) -> None:
             current = {row[0] for row in cursor.fetchall()}
             if not current:
                 raise RuntimeError(
-                    f"La tabla public.{table} no existe. Arranca el backend una vez "
-                    "con JPA_DDL_AUTO=update antes de migrar."
+                    f"La tabla public.{table} no existe. Aplica supabase/migrations "
+                    "antes de migrar."
                 )
             missing_columns = [column for column in columns if column not in current]
             if missing_columns:
@@ -147,6 +147,15 @@ def truncate_destination(destination) -> None:
     tables = ", ".join(quote(table) for table, _ in TABLES)
     with destination.cursor() as cursor:
         cursor.execute(f"TRUNCATE TABLE {tables} RESTART IDENTITY CASCADE")
+
+
+def destination_is_empty(destination) -> bool:
+    with destination.cursor() as cursor:
+        for table, _ in TABLES:
+            cursor.execute(f"SELECT COUNT(*) FROM {quote(table)}")
+            if cursor.fetchone()[0] > 0:
+                return False
+    return True
 
 
 def copy_table(source: sqlite3.Connection, destination, table: str, columns: list[str]) -> int:
@@ -194,17 +203,21 @@ def reset_sequences(destination) -> None:
             print(f"  {table}: secuencia {sequence} sincronizada")
 
 
-def verify_counts(source: sqlite3.Connection, destination) -> None:
+def verify_counts(source: sqlite3.Connection, destination) -> bool:
+    ok = True
     with destination.cursor() as cursor:
         for table, _ in TABLES:
             source_count = source.execute(f"SELECT COUNT(*) FROM {quote(table)}").fetchone()[0]
             cursor.execute(f"SELECT COUNT(*) FROM {quote(table)}")
             destination_count = cursor.fetchone()[0]
             print(f"  {table}: SQLite={source_count} PostgreSQL={destination_count}")
+            if source_count != destination_count:
+                ok = False
+    return ok
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Migra SQLite local a Neon PostgreSQL.")
+    parser = argparse.ArgumentParser(description="Migra SQLite local a PostgreSQL/Supabase.")
     parser.add_argument(
         "--source",
         default=os.getenv("SOURCE_SQLITE", "data/floreria.db"),
@@ -213,7 +226,7 @@ def main() -> int:
     parser.add_argument(
         "--database-url",
         default=os.getenv("DATABASE_URL"),
-        help="URL PostgreSQL/Neon; tambien puede venir en DATABASE_URL",
+        help="URL PostgreSQL/Supabase; tambien puede venir en DATABASE_URL",
     )
     parser.add_argument(
         "--replace",
@@ -239,6 +252,8 @@ def main() -> int:
         destination = psycopg2.connect(args.database_url)
         try:
             validate_destination(destination)
+            if not args.replace and not destination_is_empty(destination):
+                raise RuntimeError("El destino ya tiene datos; usa --replace para recargar desde cero")
             with destination:
                 if args.replace:
                     print("Vaciando tablas destino...")
@@ -251,14 +266,15 @@ def main() -> int:
                 print("Sincronizando secuencias...")
                 reset_sequences(destination)
 
-            print("Verificando conteos...")
-            verify_counts(source, destination)
+                print("Verificando conteos...")
+                if not verify_counts(source, destination):
+                    raise RuntimeError("Los conteos no coinciden; usa --replace para recargar desde cero")
         finally:
             destination.close()
     finally:
         source.close()
 
-    print("Migracion completada. Cambia JPA_DDL_AUTO a validate y reinicia el backend.")
+    print("Migracion completada.")
     return 0
 
 

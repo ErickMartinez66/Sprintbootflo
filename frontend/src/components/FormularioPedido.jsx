@@ -102,6 +102,7 @@ function Formulario({ config, colores }) {
     setEstado('enviando');
 
     const pedido = {
+      arregloId: config.id,
       precioVenta,
       cantidadFlores: Number(cantidadFlores),
       colores: coloresSeleccionados.map((c) => ({

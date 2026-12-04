@@ -1,19 +1,16 @@
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import './admin.css';
-import { Flower, Sprout, CalendarDays, ShoppingBag, Wallet, ArrowLeft, LogOut } from 'lucide-react';
-import { limpiarToken } from '../auth.js';
-import { logoutAdmin } from '../api.js';
+import { Flower, Sprout, CalendarDays, ShoppingBag, Wallet, LogOut } from 'lucide-react';
+import { cerrarSesion } from '../auth.js';
 
 function AdminLayout() {
   const navigate = useNavigate();
 
-  const cerrarSesion = async () => {
+  const salir = async () => {
     try {
-      await logoutAdmin();
+      await cerrarSesion();
     } catch {
-      // Ignorar errores al cerrar sesión
     } finally {
-      limpiarToken();
       navigate('/admin/login', { replace: true });
     }
   };
@@ -56,7 +53,7 @@ function AdminLayout() {
             <Wallet size={18} aria-hidden="true" /> Inversión fija
           </NavLink>
         </nav>
-        <button type="button" className="admin-volver" onClick={cerrarSesion}>
+        <button type="button" className="admin-volver" onClick={salir}>
           <LogOut size={15} aria-hidden="true" /> Cerrar sesión
         </button>
       </aside>

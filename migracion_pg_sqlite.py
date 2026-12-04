@@ -1,13 +1,31 @@
+import os
 import sys
 import sqlite3
 from decimal import Decimal
 from datetime import date, datetime
+from urllib.parse import urlparse
 
 import psycopg2
 
-PG = dict(host="localhost", port=5432, dbname="floreria",
-          user="postgres", password="Blanca23*")
-SQLITE_PATH = r"D:\Sprint\data\floreria.db"
+DATABASE_URL = os.getenv("DATABASE_URL")
+if DATABASE_URL:
+    parsed = urlparse(DATABASE_URL)
+    PG = dict(
+        host=parsed.hostname,
+        port=parsed.port or 5432,
+        dbname=parsed.path.lstrip("/"),
+        user=parsed.username,
+        password=parsed.password or "",
+    )
+else:
+    PG = dict(
+        host=os.getenv("PGHOST", "localhost"),
+        port=int(os.getenv("PGPORT", "5432")),
+        dbname=os.getenv("PGDATABASE", "floreria"),
+        user=os.getenv("PGUSER", "postgres"),
+        password=os.getenv("PGPASSWORD", ""),
+    )
+SQLITE_PATH = os.getenv("SOURCE_SQLITE", r"D:\Sprint\data\floreria.db")
 
 TABLES = ["cliente", "viaje", "arreglo", "mes",
           "inversion_total", "pedido", "producto", "costo_c"]
