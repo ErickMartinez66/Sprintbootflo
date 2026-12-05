@@ -38,7 +38,7 @@ build/
 *.db-journal
 *.db-wal
 *.db-shm
-data/
+/data/
 
 ### Frontend build
 frontend/dist/
