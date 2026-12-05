@@ -1048,7 +1048,7 @@ as $$
 begin
     perform public._require_admin();
 
-    delete from public.mes;
+    delete from public.mes m where m.id is not null;
 
     insert into public.mes (id, mes, anio, ganancia_total, cantidad_pedidos)
     select
