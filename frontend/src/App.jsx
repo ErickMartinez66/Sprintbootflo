@@ -4,7 +4,11 @@ import Navbar from './components/Navbar.jsx';
 import Hero from './components/Hero.jsx';
 import LazySection from './components/LazySection.jsx';
 import RequireAuth from './admin/RequireAuth.jsx';
-import { obtenerFormConfig } from './data/formConfig.js';
+import { listarArreglosActivos } from './api.js';
+import {
+  normalizarFormConfig,
+  obtenerFormConfig,
+} from './data/formConfig.js';
 
 const Carrusel3D = lazy(() => import('./components/Carrusel3D.jsx'));
 const FormularioPedido = lazy(() => import('./components/FormularioPedido.jsx'));
@@ -34,16 +38,23 @@ function Tienda() {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
 
-  const cargarConfig = useCallback(() => {
-    try {
+  const cargarConfig = useCallback(async (mostrarCarga = true) => {
+    if (mostrarCarga) {
       setCargando(true);
+    }
+    try {
+      const arreglos = await listarArreglosActivos();
+      const activo = Array.isArray(arreglos) && arreglos.length > 0 ? arreglos[0] : null;
+      setConfig(activo ? normalizarFormConfig(activo) : obtenerFormConfig());
       setError('');
-      const cfg = obtenerFormConfig();
-      setConfig(cfg);
     } catch (err) {
-      setError(err.message);
+      console.error('Error al cargar la configuración:', err);
+      setConfig(obtenerFormConfig());
+      setError('');
     } finally {
-      setCargando(false);
+      if (mostrarCarga) {
+        setCargando(false);
+      }
     }
   }, []);
 
@@ -55,7 +66,7 @@ function Tienda() {
     if (typeof window === 'undefined') return;
 
     const recargar = () => {
-      cargarConfig();
+      cargarConfig(false);
     };
 
     window.addEventListener('focus', recargar);

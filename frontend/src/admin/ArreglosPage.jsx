@@ -2,15 +2,21 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Package, Plus, Save, Trash2 } from 'lucide-react';
 import {
   actualizarColor,
+  crearArreglo,
   crearColor,
   eliminarColor,
+  listarArreglosActivos,
   listarColores,
 } from '../api.js';
 import useAosRefresh from '../hooks/useAosRefresh.js';
 import AccesoriosManager from './AccesoriosManager.jsx';
 import DataState from './DataState.jsx';
 import FormModal from './FormModal.jsx';
-import { guardarFormConfig, obtenerFormConfig } from '../data/formConfig.js';
+import {
+  guardarFormConfig,
+  normalizarFormConfig,
+  obtenerFormConfig,
+} from '../data/formConfig.js';
 
 const GRADIENTE_POR_DEFECTO = 'linear-gradient(160deg, #faead6, #efbe8f)';
 const NOMBRE_POR_DEFECTO = 'Arreglo personalizado';
@@ -111,7 +117,6 @@ function ConfigForm({ arreglo, colores, onGuardar, guardando }) {
       ? arreglo.colorFlores
       : (colores[0]?.valor ?? '')
   );
-  const [accesorios] = useState(arreglo?.accesorios ?? '');
   const [emoji, setEmoji] = useState(arreglo?.emoji ?? '💐');
   const [gradiente, setGradiente] = useState(arreglo?.gradiente ?? GRADIENTE_POR_DEFECTO);
 
@@ -146,7 +151,6 @@ function ConfigForm({ arreglo, colores, onGuardar, guardando }) {
       precioVenta: Math.round((Number(precioPorFlor) || 0) * flores),
       cantidadFlores: flores,
       colorFlores,
-      accesorios: accesorios.trim(),
       emoji: emoji.trim(),
       gradiente: gradiente.trim() || GRADIENTE_POR_DEFECTO,
       imagenUrl: arreglo?.imagenUrl ?? '',
@@ -295,13 +299,16 @@ function ArreglosPage() {
   const [colorModal, setColorModal] = useState(null);
   const [guardandoColor, setGuardandoColor] = useState(false);
 
-  const cargar = useCallback(() => {
+  const cargar = useCallback(async () => {
     try {
       setCargando(true);
       setError('');
-      setConfig(obtenerFormConfig());
+      const arreglos = await listarArreglosActivos();
+      const activo = Array.isArray(arreglos) && arreglos.length > 0 ? arreglos[0] : null;
+      setConfig(activo ? normalizarFormConfig(activo) : obtenerFormConfig());
     } catch (err) {
       setError(err.message);
+      setConfig(obtenerFormConfig());
     } finally {
       setCargando(false);
     }
@@ -336,10 +343,24 @@ function ArreglosPage() {
     setError('');
     setExito(false);
     try {
-      const actualizado = guardarFormConfig({
+      const fusionado = {
         ...(config || {}),
         ...datos,
+      };
+      const guardado = await crearArreglo({
+        nombre: fusionado.nombre,
+        descripcion: fusionado.descripcion ?? '',
+        precioVenta: fusionado.precioVenta,
+        cantidadFlores: fusionado.cantidadFlores,
+        colorFlores: fusionado.colorFlores ?? '',
+        emoji: fusionado.emoji,
+        gradiente: fusionado.gradiente,
+        imagenUrl: fusionado.imagenUrl ?? '',
+        activo: true,
+        orden: fusionado.orden ?? 0,
       });
+      const actualizado = normalizarFormConfig(guardado);
+      guardarFormConfig(actualizado);
       setConfig(actualizado);
       setExito(true);
     } catch (err) {
@@ -402,7 +423,8 @@ function ArreglosPage() {
           <h1 className="admin-titulo">Formulario de pedido</h1>
           <p className="admin-subtitulo">
             Configura los valores por defecto del formulario único que el
-            cliente ve en la tienda. Los cambios se guardan localmente en este navegador.
+            cliente ve en la tienda. Los cambios se guardan en Supabase y se
+            aplican a la tienda.
           </p>
         </div>
       </div>

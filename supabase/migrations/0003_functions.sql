@@ -648,6 +648,8 @@ as $$
 declare
     v_id bigint;
     v_cantidad integer;
+    v_arreglo_id bigint;
+    v_arreglo_id_texto text;
     v_precio_venta numeric(14,2);
     v_precio_inversion numeric(14,2);
     v_precio_ganancia numeric(14,2);
@@ -661,11 +663,25 @@ begin
     end if;
 
     v_cantidad := public._int(p_pedido -> 'cantidadFlores');
-    v_precio_venta := public._calcular_precio_venta(
-        (nullif(public._int(p_pedido -> 'arregloId'), 0))::bigint,
-        v_cantidad,
-        p_pedido -> 'accesorios'
-    );
+    v_arreglo_id_texto := public._text(p_pedido -> 'arregloId');
+
+    if v_arreglo_id_texto ~ '^[0-9]+$' then
+        v_arreglo_id := v_arreglo_id_texto::bigint;
+    end if;
+
+    if v_arreglo_id is not null and exists (
+        select 1
+        from public.arreglo a
+        where a.id = v_arreglo_id and a.activo is true
+    ) then
+        v_precio_venta := public._calcular_precio_venta(
+            v_arreglo_id,
+            v_cantidad,
+            p_pedido -> 'accesorios'
+        );
+    else
+        v_precio_venta := coalesce(public._num(p_pedido -> 'precioVenta'), 0);
+    end if;
     v_colores := public._validar_colores(p_pedido -> 'colores', v_cantidad);
     v_fecha := public._date(p_pedido -> 'fechaEntrega');
     v_precio_inversion := coalesce(v_cantidad, 0)::numeric * 250;
