@@ -719,3 +719,9 @@ button.admin-volver {
     transition-duration: 0.01ms !important;
   }
 }
+.admin-celda-larga {
+  max-width: 220px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}

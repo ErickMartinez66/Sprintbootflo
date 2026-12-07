@@ -131,8 +131,9 @@ function MesDetallePage() {
                       <th>Fecha entrega</th>
                       <th>Flores</th>
                       <th>Color</th>
+                      <th>Accesorios</th>
                       <th>Venta</th>
-                      <th>Inversi��n</th>
+                      <th>Inversión</th>
                       <th>Ganancia</th>
                       <th>Cliente</th>
                       <th>Estado</th>
@@ -150,6 +151,11 @@ function MesDetallePage() {
                             ? pedido.colores
                                 .map((c) => `${c.color}: ${c.cantidad}`)
                                 .join(', ')
+                            : '—'}
+                        </td>
+                        <td className="admin-celda-larga" title={pedido.accesorios?.length ? pedido.accesorios.map((a) => a.nombre).join(', ') : ''}>
+                          {pedido.accesorios?.length
+                            ? pedido.accesorios.map((a) => a.nombre).join(', ')
                             : '—'}
                         </td>
                         <td>{formatearPrecio(pedido.precioVenta)}</td>
