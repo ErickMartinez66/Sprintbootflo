@@ -609,6 +609,81 @@ h3 {
   box-shadow: 0 44px 75px -28px rgba(79, 18, 28, 0.72);
 }
 
+.car-item.ampliable {
+  cursor: zoom-in;
+}
+
+.car-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(35, 7, 13, 0.78);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  cursor: zoom-out;
+  animation: car-lightbox-fondo 0.25s ease-out;
+}
+
+.car-lightbox img {
+  max-width: min(94vw, 900px);
+  max-height: 88vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 18px;
+  border: 5px solid var(--vino-600);
+  box-shadow: 0 40px 80px -20px rgba(0, 0, 0, 0.7);
+  cursor: default;
+  animation: car-lightbox-zoom 0.3s var(--ease-suave);
+}
+
+.car-lightbox-cerrar {
+  position: absolute;
+  top: 18px;
+  right: 20px;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--vino-700, #4f121c);
+  font-size: 1.8rem;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 10px 22px -10px rgba(0, 0, 0, 0.55);
+}
+
+.car-lightbox-cerrar:hover {
+  background: var(--blanco, #fff);
+}
+
+@keyframes car-lightbox-fondo {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes car-lightbox-zoom {
+  from {
+    transform: scale(0.88);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
 /* ===== Pedido ===== */
 .pedido {
   padding: 40px 0 96px;
@@ -1201,6 +1276,13 @@ h3 {
   .footer-inner {
     grid-template-columns: 1fr 1fr;
     gap: 36px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .car-lightbox,
+  .car-lightbox img {
+    animation: none;
   }
 }
 

@@ -25,7 +25,7 @@ function Footer() {
             <a className="footer-red-enlace" href="#" aria-label="Facebook">
               <Globe size={17} />
             </a>
-            <a className="footer-red-enlace" href="#" aria-label="WhatsApp">
+            <a className="footer-red-enlace" href="https://wa.me/5354912292" aria-label="WhatsApp">
               <MessageCircle size={17} />
             </a>
           </div>
@@ -37,7 +37,6 @@ function Footer() {
             <li><a href="#inicio">Inicio</a></li>
             <li><a href="#pedido">Nuestro pedido</a></li>
             <li><a href="#contacto">Contacto</a></li>
-            <li><a href="/admin">Panel administrativo</a></li>
           </ul>
         </div>
 

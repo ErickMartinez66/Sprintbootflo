@@ -17,6 +17,7 @@ function Carrusel3D() {
 
   const [posicion, setPosicion] = useState(0);
   const [arrastrando, setArrastrando] = useState(false);
+  const [ampliada, setAmpliada] = useState(null);
   const [medidas, setMedidas] = useState({
     paso: 200,
     profundidad: 120,
@@ -43,14 +44,24 @@ function Carrusel3D() {
 
   // Autoplay: avanza una imagen y se pausa al arrastrar o pasar el mouse.
   useEffect(() => {
-    if (reduceMotion.current) return undefined;
+    if (reduceMotion.current || ampliada !== null) return undefined;
     const id = window.setInterval(() => {
       if (!arrastre.current.activo && !hoverRef.current) {
         setPosicion((p) => Math.round(p) + 1);
       }
     }, 3500);
     return () => window.clearInterval(id);
-  }, []);
+  }, [ampliada]);
+
+  // Cerrar la vista ampliada con Escape.
+  useEffect(() => {
+    if (ampliada === null) return undefined;
+    const alTeclear = (e) => {
+      if (e.key === 'Escape') setAmpliada(null);
+    };
+    window.addEventListener('keydown', alTeclear);
+    return () => window.removeEventListener('keydown', alTeclear);
+  }, [ampliada]);
 
   // Arrastre con puntero.
   useEffect(() => {
@@ -103,6 +114,11 @@ function Carrusel3D() {
       return;
     }
     arrastre.current.movimiento = 0;
+    // Si la imagen ya está al centro, se abre ampliada.
+    if (Math.abs(desfase(i)) < 0.5) {
+      setAmpliada(GALERIA[i]);
+      return;
+    }
     setPosicion((p) => {
       let d = i - p;
       d = ((d % TOTAL) + TOTAL) % TOTAL;
@@ -120,7 +136,7 @@ function Carrusel3D() {
           Nuestros arreglos
         </h2>
         <p className="subtitulo-seccion" data-aos="fade-up" data-aos-delay="60">
-          Arrastra para girar o toca una imagen para verla en el centro.
+          Arrastra para girar, toca una imagen para centrarla y vuelve a tocarla para verla en grande.
         </p>
 
         <div
@@ -146,7 +162,9 @@ function Carrusel3D() {
             return (
               <figure
                 key={src}
-                className={`car-item${abs < 0.5 ? ' centro' : ''}`}
+                className={`car-item${abs < 0.5 ? ' centro' : ''}${
+                  abs < 0.5 ? ' ampliable' : ''
+                }`}
                 style={{
                   width: medidas.ancho,
                   height: medidas.alto,
@@ -168,6 +186,30 @@ function Carrusel3D() {
             );
           })}
         </div>
+
+        {ampliada !== null && (
+          <div
+            className="car-lightbox"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Vista ampliada del arreglo floral"
+            onClick={() => setAmpliada(null)}
+          >
+            <button
+              type="button"
+              className="car-lightbox-cerrar"
+              onClick={() => setAmpliada(null)}
+              aria-label="Cerrar vista ampliada"
+            >
+              ×
+            </button>
+            <img
+              src={ampliada}
+              alt="Arreglo floral ampliado"
+              onClick={(e) => e.stopPropagation()}
+            />
+          </div>
+        )}
     </div>
   );
 }
