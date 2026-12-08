@@ -42,7 +42,9 @@ create table if not exists public.costo_c (
 create table if not exists public.pedido_accesorio (
     pedido_id bigint not null,
     accesorio_id bigint not null,
+    cantidad integer not null default 1,
     primary key (pedido_id, accesorio_id),
+    constraint pedido_accesorio_cantidad_check check (cantidad > 0),
     constraint pedido_accesorio_pedido_fk foreign key (pedido_id) references public.pedido (id) on delete cascade,
     constraint pedido_accesorio_accesorio_fk foreign key (accesorio_id) references public.accesorio (id) on delete cascade
 );

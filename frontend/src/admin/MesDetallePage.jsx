@@ -21,6 +21,12 @@ function nombreMes(mes) {
   return NOMBRES_MESES[(mes || 1) - 1];
 }
 
+function formatearAccesorios(accesorios) {
+  return (accesorios || [])
+    .map((a) => `${a.nombre} x${Number(a.cantidad) || 1}`)
+    .join(', ');
+}
+
 function MesDetallePage() {
   const { id } = useParams();
   const [mes, setMes] = useState(null);
@@ -153,9 +159,9 @@ function MesDetallePage() {
                                 .join(', ')
                             : '—'}
                         </td>
-                        <td className="admin-celda-larga" title={pedido.accesorios?.length ? pedido.accesorios.map((a) => a.nombre).join(', ') : ''}>
+                        <td className="admin-celda-larga" title={formatearAccesorios(pedido.accesorios)}>
                           {pedido.accesorios?.length
-                            ? pedido.accesorios.map((a) => a.nombre).join(', ')
+                            ? formatearAccesorios(pedido.accesorios)
                             : '—'}
                         </td>
                         <td>{formatearPrecio(pedido.precioVenta)}</td>

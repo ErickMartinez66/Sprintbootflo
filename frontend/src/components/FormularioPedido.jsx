@@ -13,6 +13,29 @@ function hoyISO() {
   return new Date().toISOString().split('T')[0];
 }
 
+const ACCESORIOS_POR_FLOR = ['perlitas de rocio', 'perla en centro de flor'];
+
+function normalizarNombreAccesorio(valor) {
+  return String(valor ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+function esAccesorioPorFlor(nombre) {
+  return ACCESORIOS_POR_FLOR.includes(normalizarNombreAccesorio(nombre));
+}
+
+function cantidadAccesorio(accesorio, flores) {
+  if (esAccesorioPorFlor(accesorio?.nombre)) {
+    return Math.max(1, Number(flores) || 1);
+  }
+  return Math.max(1, Number(accesorio?.cantidad) || 1);
+}
+
 function Formulario({ config, colores }) {
   const floresBaseInicial = Number(config.cantidadFlores) > 0 ? Number(config.cantidadFlores) : 1;
   const colorBaseInicial = colores.some((c) => c.valor === config.colorFlores)
@@ -38,7 +61,11 @@ function Formulario({ config, colores }) {
   const precioPorFlorBase = (Number(config.precioVenta) || 0) / floresBase;
   const precioVenta = Math.round(
     precioPorFlorBase * floresActuales +
-      accesoriosSeleccionados.reduce((sum, a) => sum + (Number(a.precio) || 0), 0)
+      accesoriosSeleccionados.reduce(
+        (sum, a) =>
+          sum + (Number(a.precio) || 0) * cantidadAccesorio(a, floresActuales),
+        0
+      )
   );
 
   useEffect(() => {
@@ -65,6 +92,20 @@ function Formulario({ config, colores }) {
     config?.gradiente,
     colores,
   ]);
+
+  useEffect(() => {
+    setAccesoriosSeleccionados((prev) => {
+      let cambio = false;
+      const siguiente = prev.map((a) => {
+        if (!esAccesorioPorFlor(a.nombre)) return a;
+        const cantidad = cantidadAccesorio(a, floresActuales);
+        if (Number(a.cantidad) === cantidad) return a;
+        cambio = true;
+        return { ...a, cantidad };
+      });
+      return cambio ? siguiente : prev;
+    });
+  }, [floresActuales]);
 
   const sumaFlores = coloresSeleccionados.reduce(
     (sum, c) => sum + (Number(c.cantidad) || 0),
@@ -110,7 +151,12 @@ function Formulario({ config, colores }) {
         color: c.color,
       })),
       fechaEntrega,
-      accesorios: accesoriosSeleccionados,
+      accesorios: accesoriosSeleccionados.map((a) => ({
+        id: a.id,
+        nombre: a.nombre,
+        precio: a.precio,
+        cantidad: cantidadAccesorio(a, floresActuales),
+      })),
       cliente: { nombre, direccion, numero },
     };
 
@@ -146,6 +192,26 @@ function Formulario({ config, colores }) {
     const cantidad = Math.max(1, Number(valor) || 1);
     setColoresSeleccionados((prev) =>
       prev.map((c) => (c.color === color ? { ...c, cantidad } : c))
+    );
+  };
+
+  const alternarAccesorio = (accesorio) => {
+    setAccesoriosSeleccionados((prev) => {
+      const seleccionado = prev.some((a) => a.id === accesorio.id);
+      if (seleccionado) {
+        return prev.filter((a) => a.id !== accesorio.id);
+      }
+      return [
+        ...prev,
+        { ...accesorio, cantidad: cantidadAccesorio(accesorio, floresActuales) },
+      ];
+    });
+  };
+
+  const cambiarCantidadAccesorio = (id, valor) => {
+    const cantidad = Math.max(1, Number(valor) || 1);
+    setAccesoriosSeleccionados((prev) =>
+      prev.map((a) => (a.id === id ? { ...a, cantidad } : a))
     );
   };
 
@@ -312,27 +378,53 @@ function Formulario({ config, colores }) {
               const seleccionado = accesoriosSeleccionados.some(
                 (a) => a.id === acc.id
               );
+              const porFlor = esAccesorioPorFlor(acc.nombre);
+              const item = accesoriosSeleccionados.find((a) => a.id === acc.id);
+              const cantidad = cantidadAccesorio(item, floresActuales);
+              const subtotal = (Number(acc.precio) || 0) * cantidad;
               return (
-                <label
+                <div
                   key={acc.id}
                   className={`accesorio-item${seleccionado ? ' activo' : ''}`}
                 >
-                  <input
-                    type="checkbox"
-                    checked={seleccionado}
-                    onChange={() =>
-                      setAccesoriosSeleccionados((prev) =>
-                        seleccionado
-                          ? prev.filter((a) => a.id !== acc.id)
-                          : [...prev, acc]
-                      )
-                    }
-                  />
-                  <span className="accesorio-nombre">{acc.nombre}</span>
-                  <span className="accesorio-precio">
-                    {formatearPrecio(acc.precio)}
-                  </span>
-                </label>
+                  <label className="accesorio-seleccion">
+                    <input
+                      type="checkbox"
+                      checked={seleccionado}
+                      onChange={() => alternarAccesorio(acc)}
+                    />
+                    <span className="accesorio-nombre">{acc.nombre}</span>
+                    <span className="accesorio-precio">
+                      {formatearPrecio(acc.precio)}
+                      {porFlor ? ' c/u' : ''}
+                    </span>
+                  </label>
+                  {seleccionado && (
+                    <div className="accesorio-cantidad">
+                      <label htmlFor={`accesorio-cantidad-${acc.id}`}>
+                        Cantidad
+                      </label>
+                      <input
+                        id={`accesorio-cantidad-${acc.id}`}
+                        type="number"
+                        min="1"
+                        value={cantidad}
+                        disabled={porFlor}
+                        onChange={(e) =>
+                          cambiarCantidadAccesorio(acc.id, e.target.value)
+                        }
+                      />
+                      {porFlor && (
+                        <span className="accesorio-nota">
+                          Igual a las flores ({floresActuales})
+                        </span>
+                      )}
+                      <span className="accesorio-subtotal">
+                        Subtotal {formatearPrecio(subtotal)}
+                      </span>
+                    </div>
+                  )}
+                </div>
               );
             })}
           </div>

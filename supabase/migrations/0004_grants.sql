@@ -5,6 +5,8 @@ revoke all on function public._int(jsonb) from public, anon, authenticated;
 revoke all on function public._bool(jsonb) from public, anon, authenticated;
 revoke all on function public._date(jsonb) from public, anon, authenticated;
 revoke all on function public._normalizar(text) from public, anon, authenticated;
+revoke all on function public._accesorio_es_por_flor(text) from public, anon, authenticated;
+revoke all on function public._cantidad_accesorio(text, integer, integer) from public, anon, authenticated;
 revoke all on function public._slug(text) from public, anon, authenticated;
 revoke all on function public._require_admin() from public, anon, authenticated;
 revoke all on function public._accesorio_json(bigint) from public, anon, authenticated;
@@ -23,6 +25,9 @@ revoke all on function public._crear_cliente_publico(jsonb) from public, anon, a
 revoke all on function public._calcular_precio_venta(bigint, integer, jsonb) from public, anon, authenticated;
 revoke all on function public._resolve_accesorio(jsonb) from public, anon, authenticated;
 revoke all on function public._replace_pedido_accesorios(bigint, jsonb) from public, anon, authenticated;
+revoke all on function public._replace_pedido_accesorios(bigint, jsonb, integer) from public, anon, authenticated;
+revoke all on function public._calcular_accesorios(jsonb, integer) from public, anon, authenticated;
+revoke all on function public._calcular_accesorios_pedido(bigint, integer) from public, anon, authenticated;
 revoke all on function public._replace_arreglo_accesorios(bigint, jsonb) from public, anon, authenticated;
 revoke all on function public._replace_productos(bigint, jsonb) from public, anon, authenticated;
 revoke all on function public.ping() from public, anon, authenticated;

@@ -80,6 +80,44 @@ as $$
     ));
 $$;
 
+create or replace function public._accesorio_es_por_flor(p_nombre text)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+    select public._normalizar(p_nombre) in (
+        'perlitas de rocio',
+        'perla en centro de flor'
+    );
+$$;
+
+create or replace function public._cantidad_accesorio(
+    p_nombre text,
+    p_cantidad_solicitada integer,
+    p_cantidad_flores integer
+)
+returns integer
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+    v_flores integer := greatest(coalesce(p_cantidad_flores, 1), 1);
+    v_cantidad integer := coalesce(p_cantidad_solicitada, 1);
+begin
+    if public._accesorio_es_por_flor(p_nombre) then
+        return v_flores;
+    end if;
+
+    if v_cantidad < 1 then
+        raise exception 'Cantidad de accesorio inválida';
+    end if;
+
+    return v_cantidad;
+end;
+$$;
+
 create or replace function public._slug(p_value text)
 returns text
 language sql
@@ -251,7 +289,9 @@ as $$
             select jsonb_agg(jsonb_build_object(
                 'id', a.id,
                 'nombre', a.nombre,
-                'precio', coalesce(a.precio, 0)
+                'precio', coalesce(a.precio, 0),
+                'cantidad', coalesce(pa.cantidad, 1),
+                'subtotal', coalesce(a.precio, 0) * coalesce(pa.cantidad, 1)
             ) order by a.nombre, a.id)
             from public.pedido_accesorio pa
             join public.accesorio a on a.id = pa.accesorio_id
@@ -531,7 +571,11 @@ begin
 end;
 $$;
 
-create or replace function public._replace_pedido_accesorios(p_pedido_id bigint, p_accesorios jsonb)
+create or replace function public._replace_pedido_accesorios(
+    p_pedido_id bigint,
+    p_accesorios jsonb,
+    p_cantidad_flores integer
+)
 returns void
 language plpgsql
 set search_path = ''
@@ -540,14 +584,99 @@ begin
     delete from public.pedido_accesorio pa where pa.pedido_id = p_pedido_id;
 
     if p_accesorios is not null and jsonb_typeof(p_accesorios) = 'array' then
-        insert into public.pedido_accesorio (pedido_id, accesorio_id)
-        select p_pedido_id, r.id
-        from jsonb_array_elements(p_accesorios) as x(value)
-        cross join lateral (select public._resolve_accesorio(x.value) as id) r
-        where r.id is not null
-        on conflict do nothing;
+        with resueltos as (
+            select
+                r.id,
+                ac.nombre,
+                coalesce(public._int(x.value -> 'cantidad'), 1) as cantidad_solicitada
+            from jsonb_array_elements(p_accesorios) as x(value)
+            cross join lateral (select public._resolve_accesorio(x.value) as id) r
+            join public.accesorio ac on ac.id = r.id
+            where r.id is not null
+        ),
+        agrupados as (
+            select
+                r.id,
+                r.nombre,
+                sum(r.cantidad_solicitada)::integer as cantidad_solicitada
+            from resueltos r
+            group by r.id, r.nombre
+        )
+        insert into public.pedido_accesorio (pedido_id, accesorio_id, cantidad)
+        select
+            p_pedido_id,
+            g.id,
+            public._cantidad_accesorio(g.nombre, g.cantidad_solicitada, p_cantidad_flores)
+        from agrupados g;
     end if;
 end;
+$$;
+
+create or replace function public._replace_pedido_accesorios(p_pedido_id bigint, p_accesorios jsonb)
+returns void
+language plpgsql
+set search_path = ''
+as $$
+declare
+    v_cantidad_flores integer;
+begin
+    select p.cantidad_flores
+    into v_cantidad_flores
+    from public.pedido p
+    where p.id = p_pedido_id;
+
+    perform public._replace_pedido_accesorios(p_pedido_id, p_accesorios, v_cantidad_flores);
+end;
+$$;
+
+create or replace function public._calcular_accesorios(p_accesorios jsonb, p_cantidad_flores integer)
+returns numeric(14,2)
+language sql
+stable
+set search_path = ''
+as $$
+    with resueltos as (
+        select
+            r.id,
+            ac.nombre,
+            coalesce(public._int(x.value -> 'cantidad'), 1) as cantidad_solicitada
+        from jsonb_array_elements(
+            case
+                when jsonb_typeof(p_accesorios) = 'array' then p_accesorios
+                else '[]'::jsonb
+            end
+        ) as x(value)
+        cross join lateral (select public._resolve_accesorio(x.value) as id) r
+        join public.accesorio ac on ac.id = r.id
+        where r.id is not null
+    ),
+    agrupados as (
+        select
+            r.id,
+            r.nombre,
+            sum(r.cantidad_solicitada)::integer as cantidad_solicitada
+        from resueltos r
+        group by r.id, r.nombre
+    )
+    select coalesce(sum(
+        coalesce(ac.precio, 0) * public._cantidad_accesorio(g.nombre, g.cantidad_solicitada, p_cantidad_flores)
+    ), 0)
+    from agrupados g
+    join public.accesorio ac on ac.id = g.id;
+$$;
+
+create or replace function public._calcular_accesorios_pedido(p_pedido_id bigint, p_cantidad_flores integer)
+returns numeric(14,2)
+language sql
+stable
+set search_path = ''
+as $$
+    select coalesce(sum(
+        coalesce(a.precio, 0) * public._cantidad_accesorio(a.nombre, pa.cantidad, p_cantidad_flores)
+    ), 0)
+    from public.pedido_accesorio pa
+    join public.accesorio a on a.id = pa.accesorio_id
+    where pa.pedido_id = p_pedido_id;
 $$;
 
 create or replace function public._replace_arreglo_accesorios(p_arreglo_id bigint, p_accesorios jsonb)
@@ -621,16 +750,7 @@ begin
         raise exception 'Invalid arreglo';
     end if;
 
-    if p_accesorios is not null and jsonb_typeof(p_accesorios) = 'array' then
-        select coalesce(sum(ac.precio), 0)
-        into v_accesorios
-        from (
-            select distinct public._resolve_accesorio(x.value) as id
-            from jsonb_array_elements(p_accesorios) as x(value)
-            where jsonb_typeof(x.value) = 'object'
-        ) r
-        join public.accesorio ac on ac.id = r.id;
-    end if;
+    v_accesorios := public._calcular_accesorios(p_accesorios, p_cantidad);
 
     return round(
         v_precio_base / v_flores_base * coalesce(p_cantidad, 0) + v_accesorios,
@@ -731,7 +851,7 @@ begin
         );
     end if;
 
-    perform public._replace_pedido_accesorios(v_id, p_pedido -> 'accesorios');
+    perform public._replace_pedido_accesorios(v_id, p_pedido -> 'accesorios', v_cantidad);
 
     if v_fecha is not null then
         perform public._sincronizar_mes(extract(year from v_fecha)::integer, extract(month from v_fecha)::integer);
@@ -756,6 +876,7 @@ declare
     v_old_aplicada boolean;
     v_old_cliente_id bigint;
     v_old_colores jsonb;
+    v_old_accesorios numeric(14,2);
     v_new_cantidad integer;
     v_new_precio_venta numeric(14,2);
     v_new_inversion numeric(14,2);
@@ -763,6 +884,8 @@ declare
     v_new_fecha date;
     v_new_colores jsonb;
     v_new_cliente_id bigint;
+    v_new_accesorios numeric(14,2);
+    v_precio_por_flor numeric(14,4);
     v_costo jsonb;
 begin
     perform public._require_admin();
@@ -798,13 +921,33 @@ begin
     end if;
 
     v_new_cantidad := case
-        when p_pedido ? 'cantidadFlores' then public._int(p_pedido -> 'cantidadFlores')
+        when p_pedido ? 'cantidadFlores' then coalesce(public._int(p_pedido -> 'cantidadFlores'), v_old_cantidad)
         else v_old_cantidad
     end;
-    v_new_precio_venta := case
-        when p_pedido ? 'precioVenta' then coalesce(public._num(p_pedido -> 'precioVenta'), 0)
-        else coalesce(v_old_precio_venta, 0)
-    end;
+    v_old_accesorios := public._calcular_accesorios_pedido(p_id, v_old_cantidad);
+
+    if (p_pedido ? 'accesorios') or (p_pedido ? 'cantidadFlores') then
+        v_new_accesorios := case
+            when p_pedido ? 'accesorios' then
+                public._calcular_accesorios(p_pedido -> 'accesorios', v_new_cantidad)
+            else
+                public._calcular_accesorios_pedido(p_id, v_new_cantidad)
+        end;
+        v_precio_por_flor := case
+            when coalesce(v_old_cantidad, 0) > 0 then
+                (coalesce(v_old_precio_venta, 0) - coalesce(v_old_accesorios, 0)) / v_old_cantidad
+            else
+                0
+        end;
+        v_new_precio_venta := round(
+            coalesce(v_precio_por_flor, 0) * coalesce(v_new_cantidad, 0) + coalesce(v_new_accesorios, 0),
+            0
+        );
+    elsif p_pedido ? 'precioVenta' then
+        v_new_precio_venta := coalesce(public._num(p_pedido -> 'precioVenta'), 0);
+    else
+        v_new_precio_venta := coalesce(v_old_precio_venta, 0);
+    end if;
     v_new_fecha := case
         when p_pedido ? 'fechaEntrega' then public._date(p_pedido -> 'fechaEntrega')
         else v_old_fecha
@@ -868,7 +1011,14 @@ begin
     end if;
 
     if p_pedido ? 'accesorios' then
-        perform public._replace_pedido_accesorios(p_id, p_pedido -> 'accesorios');
+        perform public._replace_pedido_accesorios(p_id, p_pedido -> 'accesorios', v_new_cantidad);
+    elsif p_pedido ? 'cantidadFlores' then
+        update public.pedido_accesorio pa
+        set cantidad = public._cantidad_accesorio(a.nombre, pa.cantidad, v_new_cantidad)
+        from public.accesorio a
+        where a.id = pa.accesorio_id
+          and pa.pedido_id = p_id
+          and public._accesorio_es_por_flor(a.nombre);
     end if;
 
     if v_old_fecha is not null then
